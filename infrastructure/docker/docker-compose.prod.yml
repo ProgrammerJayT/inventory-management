@@ -1,0 +1,23 @@
+services:
+  api:
+    build:
+      context: ../../api
+      target: production
+    restart: always
+    env_file: ../../api/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/inventory_db?schema=public
+      REDIS_HOST: host.docker.internal
+      REDIS_PASSWORD: redis_pass
+    ports:
+      - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  web:
+    build:
+      context: ../../web
+      target: production
+    restart: always
+    ports:
+      - "80:80"

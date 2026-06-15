@@ -1,0 +1,36 @@
+name: inventory-management
+
+services:
+  api:
+    build:
+      context: ../../api
+      target: development
+    container_name: api
+    restart: unless-stopped
+    env_file: ../../api/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:5432/inventory_db?schema=public
+      REDIS_HOST: host.docker.internal
+      REDIS_PASSWORD: redis_pass
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../../api:/app
+      - /app/node_modules
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  web:
+    build:
+      context: ../../web
+      target: development
+    container_name: web
+    restart: unless-stopped
+    env_file: ../../web/.env
+    ports:
+      - "4000:5173"
+    volumes:
+      - ../../web:/app
+      - /app/node_modules
+    depends_on:
+      - api

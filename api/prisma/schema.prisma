@@ -1,0 +1,314 @@
+// Inventory Management System
+// Prisma Schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================
+// Lookup Tables (replacing enums)
+// =============================================
+
+model UserRole {
+  id          String  @id // e.g. "ADMIN", "MANAGER", "WAREHOUSE_STAFF"
+  description String?
+
+  users User[]
+
+  @@map("user_roles")
+}
+
+model MaterialType {
+  id          String  @id // e.g. "RAW_MATERIAL", "PACKAGING", "CONSUMABLE"
+  description String?
+
+  rawMaterials RawMaterial[]
+
+  @@map("material_types")
+}
+
+model UnitOfMeasure {
+  id          String  @id // e.g. "KG", "GRAMS", "LITRES", etc.
+  description String?
+
+  rawMaterials RawMaterial[]
+
+  @@map("units_of_measure")
+}
+
+model IssueStatus {
+  id          String  @id // e.g. "ISSUED", "RECONCILED", "RETURNED"
+  description String?
+
+  materialIssues MaterialIssue[]
+
+  @@map("issue_statuses")
+}
+
+model AdjustmentReason {
+  id          String  @id // e.g. "STOCK_TAKE", "DAMAGE", "EXPIRY", etc.
+  description String?
+
+  stockAdjustments StockAdjustment[]
+
+  @@map("adjustment_reasons")
+}
+
+model StockTakeStatus {
+  id          String  @id // e.g. "IN_PROGRESS", "COMPLETED", "CANCELLED"
+  description String?
+
+  stockTakes StockTake[]
+
+  @@map("stock_take_statuses")
+}
+
+model MovementType {
+  id          String  @id // e.g. "RECEIVED", "ISSUED", "ADJUSTED", etc.
+  description String?
+
+  stockMovements StockMovement[]
+
+  @@map("movement_types")
+}
+
+// =============================================
+// Auth & Users
+// =============================================
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  roleId    String   @default("WAREHOUSE_STAFF")
+  role      UserRole @relation(fields: [roleId], references: [id])
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  stockAdjustments StockAdjustment[]
+  materialIssues   MaterialIssue[]
+  stockTakes       StockTake[]
+
+  @@map("users")
+}
+
+// =============================================
+// Suppliers
+// =============================================
+
+model Supplier {
+  id          String   @id @default(uuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  rawMaterials RawMaterial[]
+
+  @@map("suppliers")
+}
+
+// =============================================
+// Raw Materials & Stock
+// =============================================
+
+model RawMaterial {
+  id          String        @id @default(uuid())
+  sku         String        @unique
+  name        String
+  description String?
+  typeId      String        @default("RAW_MATERIAL")
+  type        MaterialType  @relation(fields: [typeId], references: [id])
+  unitId      String
+  unit        UnitOfMeasure @relation(fields: [unitId], references: [id])
+  minStock    Float         @default(0)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Relations
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+
+  stockItems       StockItem[]
+  materialIssues   MaterialIssue[]
+  stockAdjustments StockAdjustment[]
+
+  @@map("raw_materials")
+}
+
+// =============================================
+// Storage Locations
+// =============================================
+
+model StorageLocation {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  stockItems StockItem[]
+
+  @@map("storage_locations")
+}
+
+// =============================================
+// Stock Items (inventory in storage)
+// =============================================
+
+model StockItem {
+  id          String    @id @default(uuid())
+  quantity    Float
+  batchNumber String?
+  expiryDate  DateTime?
+  receivedAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  rawMaterialId     String
+  rawMaterial       RawMaterial     @relation(fields: [rawMaterialId], references: [id])
+  storageLocationId String
+  storageLocation   StorageLocation @relation(fields: [storageLocationId], references: [id])
+
+  @@map("stock_items")
+}
+
+// =============================================
+// Production Areas / Departments
+// =============================================
+
+model ProductionArea {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  materialIssues MaterialIssue[]
+
+  @@map("production_areas")
+}
+
+// =============================================
+// Material Issuing
+// =============================================
+
+model MaterialIssue {
+  id        String      @id @default(uuid())
+  quantity  Float
+  statusId  String      @default("ISSUED")
+  status    IssueStatus @relation(fields: [statusId], references: [id])
+  notes     String?
+  issuedAt  DateTime    @default(now())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  // Relations
+  rawMaterialId    String
+  rawMaterial      RawMaterial    @relation(fields: [rawMaterialId], references: [id])
+  productionAreaId String
+  productionArea   ProductionArea @relation(fields: [productionAreaId], references: [id])
+  issuedById       String
+  issuedBy         User           @relation(fields: [issuedById], references: [id])
+
+  @@map("material_issues")
+}
+
+// =============================================
+// Stock Adjustments (audit trail)
+// =============================================
+
+model StockAdjustment {
+  id               String           @id @default(uuid())
+  previousQuantity Float
+  newQuantity      Float
+  reasonId         String
+  reason           AdjustmentReason @relation(fields: [reasonId], references: [id])
+  notes            String?
+  createdAt        DateTime         @default(now())
+
+  // Relations
+  rawMaterialId String
+  rawMaterial   RawMaterial @relation(fields: [rawMaterialId], references: [id])
+  adjustedById  String
+  adjustedBy    User        @relation(fields: [adjustedById], references: [id])
+
+  @@map("stock_adjustments")
+}
+
+// =============================================
+// Stock Takes (periodic audits)
+// =============================================
+
+model StockTake {
+  id          String          @id @default(uuid())
+  name        String
+  statusId    String          @default("IN_PROGRESS")
+  status      StockTakeStatus @relation(fields: [statusId], references: [id])
+  startedAt   DateTime        @default(now())
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  // Relations
+  conductedById  String
+  conductedBy    User             @relation(fields: [conductedById], references: [id])
+  stockTakeItems StockTakeItem[]
+
+  @@map("stock_takes")
+}
+
+model StockTakeItem {
+  id               String   @id @default(uuid())
+  expectedQuantity Float
+  actualQuantity   Float?
+  discrepancy      Float?
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  stockTakeId String
+  stockTake   StockTake @relation(fields: [stockTakeId], references: [id], onDelete: Cascade)
+
+  @@map("stock_take_items")
+}
+
+// =============================================
+// Stock Movements (full audit log)
+// =============================================
+
+model StockMovement {
+  id             String       @id @default(uuid())
+  movementTypeId String
+  movementType   MovementType @relation(fields: [movementTypeId], references: [id])
+  quantity       Float
+  referenceId    String?
+  notes          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([movementTypeId])
+  @@index([createdAt])
+  @@map("stock_movements")
+}
